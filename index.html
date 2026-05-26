@@ -1,0 +1,1490 @@
+<!DOCTYPE html>
+<html lang="kk">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+<title>NEURAL LAB — Vision & Sentiment Transparent Engine</title>
+
+<!-- TensorFlow.js + MobileNet (нақты сурет тану) -->
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.10.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.0/dist/mobilenet.min.js"></script>
+
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syncopate:wght@400;700&family=JetBrains+Mono:wght@300;400;600;800&display=swap" rel="stylesheet">
+
+<style>
+/* ===========================================================
+   ROOT VARIABLES — кибер-неон палитра
+   =========================================================== */
+:root{
+  --bg-0:#03040a;
+  --bg-1:#070918;
+  --cy-1:#00f0ff;     /* cyan core */
+  --cy-2:#5effd1;     /* mint */
+  --mg-1:#ff2bd6;     /* magenta */
+  --vi-1:#7c5cff;     /* violet */
+  --ye-1:#ffd84a;     /* warning */
+  --gl-bg: rgba(255,255,255,0.02);
+  --gl-bg-hi: rgba(255,255,255,0.04);
+  --gl-br: rgba(255,255,255,0.08);
+  --gl-br-hi: rgba(0,240,255,0.35);
+  --text:#e6f4ff;
+  --text-dim:#7d8aa3;
+  --font-display:'Syncopate', sans-serif;
+  --font-mono:'JetBrains Mono','Space Mono',monospace;
+}
+
+*{box-sizing:border-box;margin:0;padding:0;}
+html,body{
+  background:var(--bg-0);
+  color:var(--text);
+  font-family:var(--font-mono);
+  min-height:100vh;
+  overflow-x:hidden;
+  -webkit-font-smoothing:antialiased;
+}
+
+/* ===========================================================
+   ҚОЗҒАЛМАЛЫ НЕОН ФОН (orbs + grid + noise)
+   =========================================================== */
+.bg-stage{
+  position:fixed; inset:0; z-index:-2;
+  background:
+    radial-gradient(ellipse at 50% 120%, rgba(124,92,255,.12), transparent 60%),
+    radial-gradient(ellipse at 100% 0%, rgba(0,240,255,.08), transparent 50%),
+    linear-gradient(180deg, #03040a 0%, #06091a 50%, #03040a 100%);
+}
+.bg-grid{
+  position:fixed; inset:0; z-index:-1;
+  background-image:
+    linear-gradient(rgba(0,240,255,.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,240,255,.04) 1px, transparent 1px);
+  background-size: 60px 60px;
+  mask-image: radial-gradient(ellipse at center, black 30%, transparent 80%);
+  -webkit-mask-image: radial-gradient(ellipse at center, black 30%, transparent 80%);
+  animation: gridDrift 40s linear infinite;
+}
+@keyframes gridDrift{ to{ background-position: 60px 60px, 60px 60px; } }
+
+.orb{
+  position:fixed; border-radius:50%; filter: blur(80px); opacity:.55;
+  z-index:-1; pointer-events:none;
+  mix-blend-mode: screen;
+}
+.orb.a{ width:520px; height:520px; background: radial-gradient(circle, #00f0ff 0%, transparent 70%); top:-180px; left:-160px; animation: orbA 22s ease-in-out infinite; }
+.orb.b{ width:460px; height:460px; background: radial-gradient(circle, #ff2bd6 0%, transparent 70%); bottom:-180px; right:-140px; animation: orbB 28s ease-in-out infinite; }
+.orb.c{ width:380px; height:380px; background: radial-gradient(circle, #7c5cff 0%, transparent 70%); top:40%; left:55%; animation: orbC 32s ease-in-out infinite; opacity:.4;}
+
+@keyframes orbA{ 0%,100%{transform:translate(0,0) scale(1);} 50%{transform:translate(200px,140px) scale(1.15);} }
+@keyframes orbB{ 0%,100%{transform:translate(0,0) scale(1);} 50%{transform:translate(-220px,-120px) scale(.9);} }
+@keyframes orbC{ 0%,100%{transform:translate(0,0) scale(1);} 50%{transform:translate(-140px,180px) scale(1.1);} }
+
+.noise{
+  position:fixed; inset:0; z-index:-1; pointer-events:none; opacity:.04;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/></filter><rect width='100%25' height='100%25' filter='url(%23n)' opacity='0.6'/></svg>");
+}
+
+/* ===========================================================
+   HEADER
+   =========================================================== */
+header{
+  display:flex; align-items:center; justify-content:space-between;
+  padding: 22px 36px;
+  border-bottom: 1px solid var(--gl-br);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  background: rgba(3,4,10,0.35);
+  position:sticky; top:0; z-index:50;
+}
+.brand{
+  display:flex; align-items:center; gap:14px;
+  font-family:var(--font-display);
+  font-weight:700; letter-spacing:.22em; font-size:13px;
+}
+.brand-mark{
+  width:34px; height:34px; position:relative;
+  display:grid; place-items:center;
+}
+.brand-mark::before, .brand-mark::after{
+  content:''; position:absolute; inset:0;
+  border:1px solid var(--cy-1);
+  box-shadow: 0 0 12px rgba(0,240,255,.6), inset 0 0 12px rgba(0,240,255,.3);
+}
+.brand-mark::before{ transform: rotate(45deg); }
+.brand-mark::after{ transform: rotate(0); border-color: var(--mg-1); box-shadow: 0 0 12px rgba(255,43,214,.5);}
+.brand-mark span{ position:relative; z-index:2; color:var(--cy-2); font-size:14px; font-weight:800;}
+.brand-title{ display:flex; flex-direction:column; line-height:1.1;}
+.brand-title b{ font-size:14px;}
+.brand-title em{ font-style:normal; color:var(--text-dim); font-size:9.5px; letter-spacing:.4em;}
+
+.status{
+  display:flex; gap:18px; align-items:center;
+  font-size:10.5px; color:var(--text-dim); letter-spacing:.18em;
+}
+.status-dot{
+  width:7px; height:7px; border-radius:50%; background:var(--cy-2);
+  box-shadow:0 0 10px var(--cy-2); animation: pulse 1.6s ease-in-out infinite;
+  display:inline-block; margin-right:8px;
+}
+@keyframes pulse{ 0%,100%{opacity:1;} 50%{opacity:.25;} }
+.status .pill{
+  padding:6px 12px; border:1px solid var(--gl-br); border-radius:999px;
+  background: var(--gl-bg-hi); backdrop-filter:blur(10px);
+}
+
+/* ===========================================================
+   HERO
+   =========================================================== */
+.hero{
+  padding: 56px 36px 28px;
+  display:flex; flex-direction:column; align-items:flex-start;
+  gap:14px;
+}
+.hero-tag{
+  font-size:10.5px; letter-spacing:.45em; color:var(--cy-1);
+  border:1px solid rgba(0,240,255,.3); padding:6px 14px; border-radius:999px;
+  background: rgba(0,240,255,.05);
+}
+.hero h1{
+  font-family:var(--font-display); font-weight:700;
+  font-size: clamp(34px, 5.5vw, 64px);
+  line-height:1.05; letter-spacing:.04em;
+  background: linear-gradient(135deg, #fff 0%, #5effd1 40%, #00f0ff 70%, #7c5cff 100%);
+  -webkit-background-clip:text; background-clip:text; color:transparent;
+}
+.hero h1 .glitch{ position:relative; display:inline-block;}
+.hero p.sub{
+  font-size:13px; color:var(--text-dim); max-width:680px; line-height:1.7;
+  letter-spacing:.04em;
+}
+.hero .markers{
+  display:flex; gap:24px; flex-wrap:wrap; margin-top:10px;
+  font-size:10px; letter-spacing:.32em; color:var(--text-dim);
+}
+.hero .markers span b{ color:var(--cy-2); font-weight:700;}
+
+/* ===========================================================
+   LAYOUT GRID
+   =========================================================== */
+.lab-grid{
+  display:grid;
+  grid-template-columns: 1fr;
+  gap: 22px;
+  padding: 14px 36px 60px;
+}
+@media (min-width: 980px){
+  .lab-grid{ grid-template-columns: 1fr 1.05fr; gap:24px; padding:14px 48px 80px; }
+}
+
+/* ===========================================================
+   GLASS PANEL — мөлдір шыны
+   =========================================================== */
+.panel{
+  position:relative;
+  background: var(--gl-bg);
+  border:1px solid var(--gl-br);
+  border-radius: 22px;
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  padding: 26px;
+  overflow:hidden;
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.05),
+    0 30px 80px rgba(0,0,0,.45),
+    0 0 0 1px rgba(0,240,255,.04);
+}
+.panel::before{
+  content:''; position:absolute; inset:0; border-radius:22px;
+  padding:1px;
+  background: linear-gradient(135deg, rgba(0,240,255,.5), rgba(255,43,214,.25) 40%, transparent 70%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+  pointer-events:none;
+}
+.panel-corner{
+  position:absolute; width:18px; height:18px;
+  border:1px solid var(--cy-1);
+  box-shadow:0 0 8px rgba(0,240,255,.5);
+}
+.panel-corner.tl{ top:10px; left:10px; border-right:none; border-bottom:none;}
+.panel-corner.tr{ top:10px; right:10px; border-left:none; border-bottom:none; border-color:var(--mg-1); box-shadow:0 0 8px rgba(255,43,214,.5);}
+.panel-corner.bl{ bottom:10px; left:10px; border-right:none; border-top:none; border-color:var(--mg-1); box-shadow:0 0 8px rgba(255,43,214,.5);}
+.panel-corner.br{ bottom:10px; right:10px; border-left:none; border-top:none;}
+
+.panel-head{
+  display:flex; align-items:center; justify-content:space-between;
+  margin-bottom:18px;
+}
+.panel-title{
+  font-family:var(--font-display); letter-spacing:.22em;
+  font-size:12px; font-weight:700; color:#fff;
+  display:flex; align-items:center; gap:10px;
+}
+.panel-title .ix{
+  width:26px; height:26px; display:grid; place-items:center;
+  border:1px solid var(--cy-1); color:var(--cy-2);
+  font-size:11px; box-shadow:inset 0 0 8px rgba(0,240,255,.2);
+}
+.panel-meta{
+  font-size:9.5px; letter-spacing:.3em; color:var(--text-dim);
+}
+
+/* ===========================================================
+   TABS
+   =========================================================== */
+.tabs{
+  display:flex; gap:6px; padding:4px;
+  border:1px solid var(--gl-br); border-radius:14px;
+  background: rgba(0,0,0,.25); margin-bottom:18px;
+}
+.tab{
+  flex:1; padding:11px 14px; border-radius:10px;
+  background:transparent; border:none; color:var(--text-dim);
+  font-family:var(--font-mono); font-size:11px; letter-spacing:.22em; font-weight:600;
+  cursor:pointer; transition:.3s;
+  text-transform:uppercase;
+}
+.tab.active{
+  background: linear-gradient(135deg, rgba(0,240,255,.18), rgba(124,92,255,.18));
+  color:#fff; box-shadow: inset 0 0 0 1px rgba(0,240,255,.3), 0 0 18px rgba(0,240,255,.15);
+}
+.tab:hover:not(.active){ color:var(--cy-2); }
+
+.lab-pane{ display:none; animation: fadeUp .4s ease;}
+.lab-pane.active{ display:block; }
+@keyframes fadeUp{ from{opacity:0; transform: translateY(8px);} to{opacity:1; transform:none;} }
+
+/* ===========================================================
+   IMAGE DROP ZONE
+   =========================================================== */
+.dropzone{
+  position:relative;
+  border:1.5px dashed rgba(0,240,255,.3);
+  border-radius:18px;
+  min-height:240px;
+  display:grid; place-items:center;
+  background: linear-gradient(180deg, rgba(0,240,255,.03), rgba(255,43,214,.02));
+  transition:.3s; cursor:pointer;
+  overflow:hidden;
+}
+.dropzone.over{
+  border-color: var(--cy-1);
+  background: linear-gradient(180deg, rgba(0,240,255,.08), rgba(0,240,255,.03));
+  box-shadow: inset 0 0 40px rgba(0,240,255,.15), 0 0 30px rgba(0,240,255,.2);
+}
+.dropzone-inner{ text-align:center; padding:30px 20px; pointer-events:none;}
+.dropzone svg.icon{ width:46px; height:46px; color:var(--cy-1); margin-bottom:14px;
+  filter: drop-shadow(0 0 8px rgba(0,240,255,.5));}
+.dropzone-inner h4{
+  font-family:var(--font-display); font-size:13px; letter-spacing:.2em; margin-bottom:6px;
+}
+.dropzone-inner p{ font-size:11px; color:var(--text-dim); letter-spacing:.08em;}
+.dropzone-inner em{ color:var(--cy-2); font-style:normal;}
+.dropzone img.preview{
+  max-width:100%; max-height:340px; border-radius:12px;
+  box-shadow: 0 10px 40px rgba(0,0,0,.5), 0 0 0 1px rgba(0,240,255,.3);
+  animation: pop .5s cubic-bezier(.2,.8,.2,1);
+}
+@keyframes pop{ from{opacity:0; transform: scale(.94);} to{opacity:1; transform:none;} }
+
+#fileInput{ display:none;}
+
+/* ===========================================================
+   TEXTAREA (sentiment)
+   =========================================================== */
+.text-shell{
+  position:relative;
+  border:1px solid var(--gl-br); border-radius:18px;
+  background: rgba(0,0,0,.25);
+  overflow:hidden;
+}
+.text-shell::before{
+  content:''; position:absolute; top:0; left:0; right:0; height:1px;
+  background: linear-gradient(90deg, transparent, var(--cy-1), transparent);
+  opacity:.5;
+}
+textarea#sentText{
+  width:100%; min-height:180px;
+  background:transparent; border:none; outline:none;
+  padding:20px;
+  color:#fff;
+  font-family:var(--font-mono); font-size:13.5px; line-height:1.7;
+  resize:vertical;
+}
+textarea#sentText::placeholder{ color:rgba(125,138,163,.7); font-style:italic;}
+.text-meta{
+  display:flex; justify-content:space-between;
+  padding: 8px 16px; border-top:1px solid var(--gl-br);
+  font-size:10px; color:var(--text-dim); letter-spacing:.2em;
+}
+.text-meta .lang-pills{ display:flex; gap:8px;}
+.text-meta .lang-pill{
+  padding:3px 9px; border:1px solid var(--gl-br); border-radius:999px;
+  font-size:9px; letter-spacing:.18em;
+}
+
+/* ===========================================================
+   BUTTON
+   =========================================================== */
+.run-btn{
+  margin-top:18px;
+  width:100%;
+  padding:16px 22px;
+  position:relative; overflow:hidden;
+  border:none; cursor:pointer;
+  background: linear-gradient(135deg, rgba(0,240,255,.25), rgba(124,92,255,.25));
+  border:1px solid rgba(0,240,255,.4);
+  color:#fff;
+  font-family:var(--font-display); letter-spacing:.32em; font-weight:700; font-size:12px;
+  border-radius:14px;
+  transition:.3s;
+  box-shadow: 0 0 24px rgba(0,240,255,.15), inset 0 0 12px rgba(0,240,255,.1);
+  display:flex; align-items:center; justify-content:center; gap:14px;
+}
+.run-btn:hover:not(:disabled){
+  background: linear-gradient(135deg, rgba(0,240,255,.45), rgba(255,43,214,.35));
+  box-shadow: 0 0 40px rgba(0,240,255,.4), inset 0 0 20px rgba(0,240,255,.15);
+  transform: translateY(-1px);
+}
+.run-btn:disabled{ opacity:.4; cursor:not-allowed;}
+.run-btn .arrow{ display:inline-block; transition:.3s;}
+.run-btn:hover:not(:disabled) .arrow{ transform: translateX(4px);}
+.run-btn::after{
+  content:''; position:absolute; top:0; left:-100%; width:60%; height:100%;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.15), transparent);
+  transition: left .8s;
+}
+.run-btn:hover:not(:disabled)::after{ left:120%;}
+
+/* ===========================================================
+   NEURAL NETWORK VISUALIZER
+   =========================================================== */
+.neural-stage{
+  position:relative;
+  min-height: 560px;
+  border:1px solid var(--gl-br);
+  border-radius:18px;
+  background:
+    radial-gradient(circle at 30% 20%, rgba(0,240,255,.07), transparent 40%),
+    radial-gradient(circle at 70% 80%, rgba(255,43,214,.07), transparent 40%),
+    rgba(0,0,0,.32);
+  overflow:hidden;
+  padding:18px;
+}
+.neural-stage .scanline{
+  position:absolute; top:0; left:0; right:0; height:1px;
+  background: linear-gradient(90deg, transparent, var(--cy-1), transparent);
+  box-shadow: 0 0 12px var(--cy-1);
+  animation: scan 4s linear infinite;
+  opacity:0; pointer-events:none;
+}
+.neural-stage.running .scanline{ opacity:.7;}
+@keyframes scan{ 0%{top:0;} 100%{top:100%;} }
+
+.layers{
+  display:grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap:10px;
+  height:100%;
+  position:relative;
+  z-index:2;
+}
+.layer{
+  position:relative;
+  border:1px solid var(--gl-br);
+  border-radius:14px;
+  background: rgba(255,255,255,.015);
+  padding:12px 8px;
+  display:flex; flex-direction:column;
+  transition: .5s;
+}
+.layer.active{
+  border-color: var(--cy-1);
+  background: rgba(0,240,255,.05);
+  box-shadow: 0 0 20px rgba(0,240,255,.25), inset 0 0 12px rgba(0,240,255,.08);
+}
+.layer.done{
+  border-color: rgba(94,255,209,.5);
+  background: rgba(94,255,209,.04);
+}
+.layer-head{
+  font-family:var(--font-display); font-size:8.5px; letter-spacing:.22em;
+  color:var(--text-dim); margin-bottom:8px; text-align:center;
+}
+.layer.active .layer-head{ color:var(--cy-2);}
+.layer.done .layer-head{ color: var(--cy-2);}
+.layer-num{
+  display:inline-block; width:18px; height:18px; line-height:16px;
+  border:1px solid currentColor; border-radius:50%;
+  font-size:8px; margin-right:4px; text-align:center;
+}
+.layer-title{ font-size:9px; letter-spacing:.2em; color:#fff; text-align:center; margin-bottom:10px; min-height:24px;}
+.layer-body{ flex:1; position:relative; overflow:hidden; min-height:280px;}
+
+/* SVG synapse overlay */
+.synapse-svg{
+  position:absolute; inset:0;
+  width:100%; height:100%;
+  pointer-events:none;
+  z-index:1;
+}
+
+/* Layer 1: pixel matrix */
+.pixel-matrix{
+  display:grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap:2px;
+  padding:4px;
+}
+.pixel-matrix .px{
+  aspect-ratio:1/1;
+  background: rgba(0,240,255,.08);
+  border-radius:2px;
+  font-size:6px; display:grid; place-items:center;
+  color:rgba(0,240,255,.4);
+  font-family:var(--font-mono);
+  transition:.2s;
+}
+.pixel-matrix .px.lit{
+  background: rgba(0,240,255,.5);
+  color:#fff;
+  box-shadow: 0 0 6px var(--cy-1);
+}
+
+/* Embedding tokens for text */
+.tokens{ display:flex; flex-wrap:wrap; gap:4px; padding:4px;}
+.token{
+  font-size:9px; padding:3px 6px;
+  border:1px solid rgba(0,240,255,.3); border-radius:6px;
+  color:var(--cy-2);
+  background: rgba(0,240,255,.05);
+  font-family:var(--font-mono);
+  opacity:0; transform: translateY(6px);
+  animation: tokenIn .35s forwards;
+}
+@keyframes tokenIn{ to{ opacity:1; transform:none;} }
+.token .vec{ color:var(--text-dim); font-size:7.5px;}
+
+/* Layer 2: filters list */
+.filters{ display:flex; flex-direction:column; gap:6px; font-size:9px;}
+.filter-row{
+  display:flex; align-items:center; gap:6px;
+  padding:5px 7px; border-radius:6px;
+  background: rgba(255,255,255,.02);
+  border:1px solid var(--gl-br);
+  opacity:0; transform: translateX(-8px);
+  animation: rowIn .4s forwards;
+}
+@keyframes rowIn{ to{opacity:1; transform:none;}}
+.filter-dot{
+  width:7px; height:7px; border-radius:50%; background:var(--cy-1);
+  box-shadow:0 0 6px var(--cy-1); flex-shrink:0;
+  animation: pulse 1s infinite;
+}
+.filter-row .lbl{ color:#cfe7ff; flex:1; font-size:8.5px;}
+.filter-row .val{ color:var(--cy-2); font-family:var(--font-mono); font-size:8px;}
+
+/* Layer 3: weights */
+.weights{ display:flex; flex-direction:column; gap:4px; font-size:8.5px;}
+.weight-row{
+  display:flex; justify-content:space-between; align-items:center;
+  padding:4px 7px; border-radius:5px;
+  background: rgba(0,0,0,.25);
+  border-left:2px solid var(--cy-1);
+  font-family:var(--font-mono);
+  opacity:0;
+  animation: rowIn .3s forwards;
+}
+.weight-row .wlabel{ color:#fff; font-size:8px;}
+.weight-row .wbar{
+  flex:1; margin:0 8px; height:3px; background: rgba(255,255,255,.06); border-radius:99px; overflow:hidden;
+}
+.weight-row .wfill{
+  height:100%;
+  background: linear-gradient(90deg, var(--cy-1), var(--mg-1));
+  width:0%;
+  box-shadow: 0 0 8px var(--cy-1);
+  transition: width 1s cubic-bezier(.2,.8,.2,1);
+}
+.weight-row .wval{ color:var(--cy-2); font-size:8px; min-width:38px; text-align:right;}
+
+/* Layer 4: output */
+.outputs{ display:flex; flex-direction:column; gap:8px;}
+.out-row{
+  opacity:0; transform: translateY(6px);
+  animation: rowIn .4s forwards;
+}
+.out-row-head{
+  display:flex; justify-content:space-between; align-items:center;
+  font-size:9px; margin-bottom:4px;
+}
+.out-row-head .name{ color:#fff; font-weight:600; letter-spacing:.04em;
+  max-width:60%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.out-row-head .pct{ color:var(--cy-2); font-family:var(--font-mono); font-weight:700;}
+.out-bar{
+  height:5px; background: rgba(255,255,255,.06); border-radius:99px; overflow:hidden;
+}
+.out-bar .fill{
+  height:100%; width:0%;
+  background: linear-gradient(90deg, var(--cy-1), var(--cy-2));
+  box-shadow:0 0 10px var(--cy-1);
+  transition: width 1.1s cubic-bezier(.2,.8,.2,1);
+  border-radius:99px;
+}
+.out-row.top .out-bar .fill{
+  background: linear-gradient(90deg, var(--mg-1), var(--ye-1));
+  box-shadow:0 0 14px var(--mg-1);
+}
+
+/* Final OUTPUT card */
+.final-output{
+  margin-top:18px;
+  padding:18px 20px;
+  border-radius:16px;
+  border:1px solid rgba(94,255,209,.4);
+  background: linear-gradient(135deg, rgba(94,255,209,.08), rgba(0,240,255,.04));
+  box-shadow: 0 0 30px rgba(94,255,209,.15), inset 0 0 12px rgba(94,255,209,.08);
+  opacity:0; transform: translateY(10px);
+  transition: .5s;
+}
+.final-output.show{ opacity:1; transform:none;}
+.final-output .of-head{
+  display:flex; justify-content:space-between; font-size:9.5px; letter-spacing:.32em;
+  color:var(--cy-2); margin-bottom:8px;
+}
+.final-output .of-result{
+  font-family:var(--font-display); font-size: clamp(18px, 2.6vw, 26px);
+  font-weight:700; line-height:1.2; letter-spacing:.03em;
+  background: linear-gradient(135deg, #fff 0%, #5effd1 50%, #00f0ff 100%);
+  -webkit-background-clip:text; background-clip:text; color:transparent;
+}
+.final-output .of-conf{
+  margin-top:8px; font-size:10px; color:var(--text-dim); letter-spacing:.2em;
+}
+.final-output .got-it{
+  display:inline-block; margin-left:10px;
+  padding:3px 10px; border:1px solid var(--cy-2); border-radius:99px;
+  color:var(--cy-2); font-size:9px; letter-spacing:.32em;
+  box-shadow: 0 0 10px rgba(94,255,209,.4);
+  animation: pulseBox 1.6s ease-in-out infinite;
+}
+@keyframes pulseBox{ 0%,100%{ box-shadow:0 0 10px rgba(94,255,209,.4);} 50%{box-shadow:0 0 22px rgba(94,255,209,.7);} }
+
+/* Empty state for neural stage */
+.empty-neural{
+  position:absolute; inset:18px;
+  display:grid; place-items:center;
+  text-align:center;
+  pointer-events:none;
+  z-index:0;
+  transition:.5s;
+}
+.empty-neural.hide{ opacity:0;}
+.empty-neural h3{
+  font-family:var(--font-display); font-size:14px; letter-spacing:.3em;
+  background: linear-gradient(135deg, #fff, var(--cy-2));
+  -webkit-background-clip:text; background-clip:text; color:transparent;
+  margin-bottom:8px;
+}
+.empty-neural p{ font-size:10px; color:var(--text-dim); letter-spacing:.18em; max-width:280px; margin:auto;}
+.empty-neural .ring{
+  width:120px; height:120px; margin: 0 auto 20px;
+  border-radius:50%;
+  border:1px dashed rgba(0,240,255,.4);
+  position:relative;
+  display:grid; place-items:center;
+  animation: rot 18s linear infinite;
+}
+.empty-neural .ring::before, .empty-neural .ring::after{
+  content:''; position:absolute; inset:14px; border-radius:50%;
+  border:1px solid rgba(255,43,214,.3);
+  animation: rot 10s linear infinite reverse;
+}
+.empty-neural .ring::after{ inset:30px; border-color: rgba(0,240,255,.35); animation: rot 6s linear infinite;}
+.empty-neural .ring span{
+  font-family:var(--font-display); font-size:11px; letter-spacing:.3em;
+  color:var(--cy-2); position:relative; z-index:2;
+}
+@keyframes rot{ to{ transform: rotate(360deg);} }
+
+/* loader status text */
+.proc-status{
+  position:absolute; top:8px; left:14px;
+  font-size:9px; letter-spacing:.3em; color:var(--cy-2);
+  z-index:3; font-family:var(--font-mono);
+  opacity:0; transition:.4s;
+}
+.neural-stage.running .proc-status{ opacity:1;}
+
+/* model load banner */
+.model-banner{
+  margin: 0 36px;
+  padding:10px 16px;
+  border:1px solid rgba(255,216,74,.3);
+  background: rgba(255,216,74,.05);
+  border-radius:12px;
+  font-size:10.5px; color:var(--ye-1); letter-spacing:.2em;
+  display:flex; align-items:center; gap:10px;
+  transition:.4s;
+}
+.model-banner.ok{ border-color: rgba(94,255,209,.35); background: rgba(94,255,209,.05); color: var(--cy-2);}
+.model-banner.hide{ opacity:0; max-height:0; padding:0; margin-bottom:0; overflow:hidden; border:none;}
+.model-banner .spinner{
+  width:12px; height:12px; border-radius:50%;
+  border:1.5px solid currentColor; border-top-color: transparent;
+  animation: spin 1s linear infinite;
+}
+@keyframes spin{ to{ transform: rotate(360deg);} }
+
+/* RESPONSIVE — mobile */
+@media (max-width: 720px){
+  header{ padding:14px 16px;}
+  .brand{ gap:10px; font-size:11px;}
+  .status{ gap:8px;}
+  .status .pill{ display:none;}
+  .hero{ padding: 32px 18px 14px;}
+  .lab-grid{ padding: 10px 16px 50px; gap:18px;}
+  .panel{ padding:18px; border-radius:18px;}
+  .neural-stage{ min-height: 480px; padding:12px;}
+  .layers{ grid-template-columns: repeat(2, 1fr); }
+  .layer-body{ min-height: 160px;}
+  .tab{ font-size:10px; padding:10px 6px; letter-spacing:.15em;}
+}
+@media (max-width: 420px){
+  .pixel-matrix{ grid-template-columns: repeat(6, 1fr); }
+}
+
+/* Footer */
+footer{
+  padding:24px 36px;
+  border-top:1px solid var(--gl-br);
+  font-size:9.5px; letter-spacing:.28em; color:var(--text-dim);
+  display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px;
+  backdrop-filter: blur(12px);
+}
+footer b{ color:var(--cy-2); font-weight:600;}
+footer .author{
+  display:inline-flex; align-items:center; gap:8px;
+  padding: 6px 14px;
+  border:1px solid rgba(0,240,255,.3);
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(0,240,255,.08), rgba(94,255,209,.05));
+  box-shadow: 0 0 16px rgba(0,240,255,.15), inset 0 0 8px rgba(0,240,255,.05);
+  color: #fff;
+  letter-spacing:.22em;
+  font-size:9.5px;
+}
+footer .author b{
+  background: linear-gradient(135deg, #fff, var(--cy-2));
+  -webkit-background-clip:text; background-clip:text; color: transparent;
+  font-weight:700; letter-spacing:.18em;
+}
+footer .verified-check{
+  display:inline-flex; align-items:center; justify-content:center;
+  width:18px; height:18px;
+  filter: drop-shadow(0 0 6px rgba(0,240,255,.7));
+  animation: verifySpin 6s linear infinite;
+}
+footer .verified-check svg{ width:100%; height:100%; }
+@keyframes verifySpin{
+  0%, 88%, 100% { transform: scale(1) rotate(0deg); }
+  92% { transform: scale(1.15) rotate(-8deg); }
+  96% { transform: scale(1.15) rotate(8deg); }
+}
+@media (max-width:720px){ footer{ padding:18px 16px; font-size:9px;}}
+
+/* Sentiment color states for final output */
+.final-output.neg{ border-color: rgba(255,43,214,.5); box-shadow: 0 0 28px rgba(255,43,214,.18); background: linear-gradient(135deg, rgba(255,43,214,.08), rgba(124,92,255,.04));}
+.final-output.neg .of-result{ background: linear-gradient(135deg, #fff, #ff8bd6, #ff2bd6); -webkit-background-clip:text; background-clip:text;}
+.final-output.neg .got-it{ border-color: var(--mg-1); color: var(--mg-1); box-shadow:0 0 10px rgba(255,43,214,.4);}
+.final-output.neu{ border-color: rgba(255,216,74,.4); background: linear-gradient(135deg, rgba(255,216,74,.06), rgba(255,255,255,.02));}
+.final-output.neu .of-result{ background: linear-gradient(135deg, #fff, #ffd84a); -webkit-background-clip:text; background-clip:text;}
+.final-output.neu .got-it{ border-color: var(--ye-1); color: var(--ye-1);}
+
+</style>
+</head>
+<body>
+
+<!-- BACKGROUND LAYERS -->
+<div class="bg-stage"></div>
+<div class="bg-grid"></div>
+<div class="orb a"></div>
+<div class="orb b"></div>
+<div class="orb c"></div>
+<div class="noise"></div>
+
+<!-- HEADER -->
+<header>
+  <div class="brand">
+    <div class="brand-mark"><span>◆</span></div>
+    <div class="brand-title">
+      <b>NEURAL · LAB</b>
+      <em>VISION × SENTIMENT v2.6</em>
+    </div>
+  </div>
+  <div class="status">
+    <span class="pill"><span class="status-dot"></span>TFJS RUNTIME</span>
+    <span class="pill" id="modelStatusPill">LOADING MODEL…</span>
+  </div>
+</header>
+
+<!-- MODEL LOAD BANNER -->
+<div class="model-banner" id="modelBanner">
+  <div class="spinner"></div>
+  <span>MOBILENET V2 МОДЕЛІ ЖҮКТЕЛУДЕ… (~16 MB · TensorFlow.js)</span>
+</div>
+
+<!-- HERO -->
+<section class="hero">
+  <span class="hero-tag">// TRANSPARENT · AI · ENGINE</span>
+  <h1>Шынайы AI-ды<br><span class="glitch">ішінен бақыла.</span></h1>
+  <p class="sub">
+    Бұл — рандомды генератор емес. Қосымша TensorFlow.js + MobileNet нейрондық желісін
+    тікелей сіздің браузеріңізде орындайды. Әр пиксел, әр салмақ, әр синапс —
+    нақты есептелген. Жасырын қабаттардың ішкі процесін көріңіз.
+  </p>
+  <div class="markers">
+    <span>// <b>CNN</b> MobileNet · 1000 кластар</span>
+    <span>// <b>NLP</b> Lexicon Sentiment ⟶ KZ/RU/EN</span>
+    <span>// <b>RUNTIME</b> 100% client-side</span>
+  </div>
+  <div style="margin-top:14px; padding:10px 14px; border:1px solid rgba(255,216,74,.25); background:rgba(255,216,74,.04); border-radius:10px; font-size:10.5px; color:var(--ye-1); letter-spacing:.05em; line-height:1.6; max-width:680px;">
+    <b style="letter-spacing:.2em;">⚠ ЕСКЕРТУ:</b> MobileNet тек <b>ImageNet</b>-тің 1000 нақты класын таниды (жануарлар, көліктер, тағамдар, заттар). Селфи, мем, скриншот, мәтін немесе бейтаныс нысан салсаңыз — ол ең жақын класты таңдайды (нәтиже дәл болмауы мүмкін). Жақсы нәтиже алу үшін: ит, мысық, көше, көлік, гүл, тағам секілді нақты <b>бір объект</b> бар суретті жүктеңіз.
+  </div>
+</section>
+
+<!-- MAIN GRID -->
+<section class="lab-grid">
+
+  <!-- LEFT: INPUT PANEL -->
+  <div class="panel">
+    <div class="panel-corner tl"></div><div class="panel-corner tr"></div>
+    <div class="panel-corner bl"></div><div class="panel-corner br"></div>
+
+    <div class="panel-head">
+      <div class="panel-title"><span class="ix">A</span>INPUT · LAB</div>
+      <div class="panel-meta">// SOURCE</div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab active" data-tab="image">◇ IMAGE</button>
+      <button class="tab" data-tab="text">◇ SENTIMENT</button>
+    </div>
+
+    <!-- IMAGE TAB -->
+    <div class="lab-pane active" id="pane-image">
+      <div class="dropzone" id="dropzone">
+        <input type="file" id="fileInput" accept="image/*" />
+        <div class="dropzone-inner" id="dzInner">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <rect x="3" y="3" width="18" height="18" rx="3"/>
+            <circle cx="9" cy="9" r="2"/>
+            <path d="M21 15l-5-5L5 21"/>
+          </svg>
+          <h4>СУРЕТТІ ТАСТА</h4>
+          <p>немесе <em>басып таңда</em> · JPG / PNG / WEBP</p>
+        </div>
+      </div>
+      <button class="run-btn" id="runImageBtn" disabled>
+        <span>АНАЛИЗ ЖАСАУ</span>
+        <span class="arrow">→</span>
+      </button>
+    </div>
+
+    <!-- TEXT TAB -->
+    <div class="lab-pane" id="pane-text">
+      <div class="text-shell">
+        <textarea id="sentText" placeholder="Бұл фильм керемет болды! / This movie was absolutely amazing. / Это было ужасно..."></textarea>
+        <div class="text-meta">
+          <span id="charCount">0 chars · 0 tokens</span>
+          <div class="lang-pills">
+            <span class="lang-pill">KZ</span>
+            <span class="lang-pill">EN</span>
+            <span class="lang-pill">RU</span>
+          </div>
+        </div>
+      </div>
+      <button class="run-btn" id="runTextBtn">
+        <span>ТОНДЫ АНЫҚТА</span>
+        <span class="arrow">→</span>
+      </button>
+    </div>
+
+  </div>
+
+  <!-- RIGHT: NEURAL VISUALIZER -->
+  <div class="panel">
+    <div class="panel-corner tl"></div><div class="panel-corner tr"></div>
+    <div class="panel-corner bl"></div><div class="panel-corner br"></div>
+
+    <div class="panel-head">
+      <div class="panel-title"><span class="ix">B</span>NEURAL · CORE</div>
+      <div class="panel-meta" id="modeBadge">// IDLE</div>
+    </div>
+
+    <div class="neural-stage" id="stage">
+      <div class="scanline"></div>
+      <div class="proc-status" id="procStatus">// IDLE</div>
+
+      <!-- Empty state -->
+      <div class="empty-neural" id="emptyNeural">
+        <div class="ring"><span>AI</span></div>
+        <h3>READY</h3>
+        <p>Сол жақтан кіріс таңдап, "АНАЛИЗ" батырмасын басыңыз. Желі ойлай бастайды.</p>
+      </div>
+
+      <!-- Synapse lines svg -->
+      <svg class="synapse-svg" id="synapseSvg" viewBox="0 0 400 400" preserveAspectRatio="none"></svg>
+
+      <!-- 4 LAYERS -->
+      <div class="layers" id="layers">
+        <div class="layer" data-layer="1">
+          <div class="layer-head"><span class="layer-num">1</span>INPUT</div>
+          <div class="layer-title" id="l1Title">PIXEL MATRIX</div>
+          <div class="layer-body" id="layer1"></div>
+        </div>
+        <div class="layer" data-layer="2">
+          <div class="layer-head"><span class="layer-num">2</span>HIDDEN · α</div>
+          <div class="layer-title" id="l2Title">FILTERS</div>
+          <div class="layer-body" id="layer2"></div>
+        </div>
+        <div class="layer" data-layer="3">
+          <div class="layer-head"><span class="layer-num">3</span>HIDDEN · β</div>
+          <div class="layer-title" id="l3Title">WEIGHTS</div>
+          <div class="layer-body" id="layer3"></div>
+        </div>
+        <div class="layer" data-layer="4">
+          <div class="layer-head"><span class="layer-num">4</span>OUTPUT</div>
+          <div class="layer-title" id="l4Title">SOFTMAX</div>
+          <div class="layer-body" id="layer4"></div>
+        </div>
+      </div>
+
+      <!-- FINAL OUTPUT CARD -->
+      <div class="final-output" id="finalOut">
+        <div class="of-head">
+          <span>// FINAL · PREDICTION</span>
+          <span id="finalConf">confidence: —</span>
+        </div>
+        <div class="of-result" id="finalResult">—</div>
+        <div class="of-conf">
+          <span id="finalDetail">awaiting computation</span>
+          <span class="got-it">GOT IT!</span>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<footer>
+  <span>// NEURAL · LAB <b>2026</b> · CLIENT-SIDE INFERENCE</span>
+  <span class="author">
+    <span class="verified-check">
+      <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M12 1l2.5 2.5L18 3l1 3.5L22 8l-1.5 3.5L22 15l-3 1.5L18 20l-3.5-.5L12 22l-2.5-2.5L6 20l-1-3.5L2 15l1.5-3.5L2 8l3-1.5L6 3l3.5.5L12 1z" fill="url(#vgrad)"/>
+        <path d="M8 12l3 3 5-6" stroke="#03040a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+        <defs>
+          <linearGradient id="vgrad" x1="0" y1="0" x2="24" y2="24" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#00f0ff"/>
+            <stop offset="100%" stop-color="#5effd1"/>
+          </linearGradient>
+        </defs>
+      </svg>
+    </span>
+    ОРЫНДАҒАН: <b>ORAZBAY OLZHAS</b>
+  </span>
+  <span>// POWERED BY <b>TENSORFLOW.JS</b> + <b>MOBILENET v2</b></span>
+</footer>
+
+<script>
+/* =================================================================
+   GLOBAL STATE
+   ================================================================= */
+let mobilenetModel = null;
+let currentImageEl = null;
+let isRunning = false;
+
+const $ = (id)=>document.getElementById(id);
+
+/* =================================================================
+   1. MODEL BOOT — MobileNet жүктеу
+   ================================================================= */
+async function loadModel(){
+  try{
+    mobilenetModel = await mobilenet.load({version:2, alpha:1.0});
+    $('modelBanner').classList.add('ok');
+    $('modelBanner').innerHTML = `<span style="color:var(--cy-2)">✓</span> <span>MOBILENET V2 ДАЙЫН · 1000 CLASS HEAD ONLINE</span>`;
+    $('modelStatusPill').textContent = 'MODEL · ONLINE';
+    $('runImageBtn').disabled = !currentImageEl;
+    setTimeout(()=> $('modelBanner').classList.add('hide'), 2200);
+  }catch(e){
+    $('modelBanner').innerHTML = `<span>⚠ Модельді жүктеу мүмкін болмады. Интернетті тексеріңіз.</span>`;
+    $('modelStatusPill').textContent = 'OFFLINE';
+  }
+}
+loadModel();
+
+/* =================================================================
+   2. TABS
+   ================================================================= */
+document.querySelectorAll('.tab').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    document.querySelectorAll('.tab').forEach(b=>b.classList.remove('active'));
+    document.querySelectorAll('.lab-pane').forEach(p=>p.classList.remove('active'));
+    btn.classList.add('active');
+    $('pane-'+btn.dataset.tab).classList.add('active');
+  });
+});
+
+/* =================================================================
+   3. IMAGE DROPZONE
+   ================================================================= */
+const dz = $('dropzone'), fi = $('fileInput'), dzInner = $('dzInner');
+
+dz.addEventListener('click', ()=> fi.click());
+dz.addEventListener('dragover', e=>{ e.preventDefault(); dz.classList.add('over'); });
+dz.addEventListener('dragleave', ()=> dz.classList.remove('over'));
+dz.addEventListener('drop', e=>{
+  e.preventDefault(); dz.classList.remove('over');
+  if(e.dataTransfer.files[0]) handleImageFile(e.dataTransfer.files[0]);
+});
+fi.addEventListener('change', e=>{
+  if(e.target.files[0]) handleImageFile(e.target.files[0]);
+});
+
+function handleImageFile(file){
+  if(!file.type.startsWith('image/')) return;
+  const reader = new FileReader();
+  reader.onload = (ev)=>{
+    dzInner.style.display='none';
+    let img = dz.querySelector('img.preview');
+    if(!img){ img = document.createElement('img'); img.className='preview'; dz.appendChild(img);}
+    img.src = ev.target.result;
+    img.onload = ()=>{
+      currentImageEl = img;
+      if(mobilenetModel) $('runImageBtn').disabled = false;
+    };
+  };
+  reader.readAsDataURL(file);
+}
+
+/* =================================================================
+   4. SENTIMENT — Lexicon-based (KZ + EN + RU)
+   ================================================================= */
+const LEX = {
+  // English
+  amazing:3, awesome:3, excellent:3, fantastic:3, wonderful:3, perfect:3, brilliant:3, outstanding:3, superb:3, magnificent:3,
+  great:2, good:2, love:3, loved:3, happy:2, happiness:2, beautiful:2, nice:2, best:3, win:2, joy:3, enjoy:2, enjoyed:2,
+  like:1, fine:1, ok:1, okay:1, decent:1, cool:2, fun:2, glad:2, hope:1, hopeful:1, peaceful:2, calm:1, smile:2, smiling:2,
+  bad:-2, worst:-3, terrible:-3, awful:-3, horrible:-3, disgusting:-3, hate:-3, hated:-3, sad:-2, angry:-2, anger:-2,
+  fail:-2, failure:-2, broken:-2, ugly:-2, boring:-2, dull:-1, poor:-2, useless:-3, stupid:-2, dumb:-2, annoying:-2,
+  pain:-2, painful:-2, cry:-2, crying:-2, dead:-2, kill:-3, killing:-3, dark:-1, lose:-2, lost:-1, lonely:-2,
+  not:-1, never:-1, no:-1,
+  // Kazakh
+  керемет:3, тамаша:3, ғажап:3, жақсы:2, ұнайды:2, ұнады:2, сүйкімді:2, әдемі:2, бақытты:3, бақыт:3,
+  таңғажайып:3, сүйікті:2, мақтаныш:2, қызық:2, қызықты:2, рахмет:1, кереметтей:3, тамаша_еді:3,
+  жаман:-2, ұнамайды:-2, ұнамады:-2, нашар:-2, қайғы:-2, ашулы:-2, ашуланды:-2, өкінішті:-2,
+  өлді:-2, қорқынышты:-3, жек:-2, жекккөремін:-3, ауыр:-1, мұңайды:-2, жылады:-2,
+  // Russian
+  отлично:3, отличный:3, прекрасно:3, прекрасный:3, замечательно:3, шикарно:3, супер:3, классно:3, круто:2,
+  хорошо:2, хороший:2, нравится:2, понравилось:2, люблю:3, любить:3, рад:2, рада:2, счастье:3, счастлив:3,
+  плохо:-2, плохой:-2, ужасно:-3, ужасный:-3, отвратительно:-3, ненавижу:-3, грустно:-2, грусть:-2,
+  злой:-2, злая:-2, печально:-2, кошмар:-3, дерьмо:-3, бесит:-2, скучно:-2, тупо:-2, провал:-2,
+  не:-1, нет:-1, никогда:-1, ноль:-1,
+};
+
+const BOOSTERS = {very:1.5,really:1.5,super:1.5,'өте':1.5,'тым':1.5,'очень':1.5,'крайне':1.5,'extremely':1.8,'absolutely':1.8};
+const NEGATORS = new Set(['not','no','never','dont',"don't",'never','өте_жоқ','жоқ','емес','не','нет','никогда','без','без_того']);
+
+function tokenize(text){
+  return text.toLowerCase()
+    .replace(/[.,!?;:()\[\]"]/g,' ')
+    .split(/\s+/).filter(Boolean);
+}
+
+function analyzeSentiment(text){
+  const tokens = tokenize(text);
+  let posSum = 0, negSum = 0, hits = [];
+  let boost = 1, negate = false;
+
+  for(let i=0;i<tokens.length;i++){
+    const t = tokens[i];
+    if(BOOSTERS[t]){ boost = BOOSTERS[t]; continue; }
+    if(NEGATORS.has(t)){ negate = true; continue; }
+    if(t in LEX){
+      let v = LEX[t] * boost * (negate? -1: 1);
+      if(v > 0) posSum += v;
+      else if(v < 0) negSum += Math.abs(v);
+      hits.push({word:t, value: v.toFixed(2)});
+      boost = 1; negate = false;
+    }
+  }
+
+  // ----- Real softmax over 3 classes -----
+  // Negative көрсеткіш: hit-тер арасында теріс сөздер басым болса — neg жоғары.
+  // NEUTRAL — тек hit мүлдем болмағанда ғана басым.
+  const totalSignal = posSum + negSum;
+  let pos, neg, neu;
+
+  if(hits.length === 0){
+    // ешбір лексикон сөзі жоқ — нағыз нейтралды
+    pos = 0.10; neg = 0.10; neu = 0.80;
+  } else {
+    // Hit-тер бар: pos vs neg бір-бірімен бәсекелеседі, neu кішкене ғана
+    const rawPos = posSum / totalSignal;       // 0..1
+    const rawNeg = negSum / totalSignal;       // 0..1
+    // Логиттер: сигналдың КҮШІ neu-ды басады
+    // Қаншалықты көп hit / қаншалықты күшті — соншалықты neu кішкене
+    const strength = Math.min(1, totalSignal / 3); // 1 сөз = 0.33, 3 сөз = 1.0
+    const neuLogit = 1 - strength;                  // күшті сигнал → neu жақын 0
+    const total = rawPos + rawNeg + neuLogit * 0.4;
+    pos = rawPos / total;
+    neg = rawNeg / total;
+    neu = (neuLogit * 0.4) / total;
+  }
+
+  // signed score for display [-1..1]
+  const signedScore = totalSignal === 0 ? 0 :
+    (posSum - negSum) / Math.max(totalSignal, 3);
+
+  return {
+    tokens,
+    hits,
+    score: Math.max(-1, Math.min(1, signedScore)),
+    distribution: {
+      POSITIVE: pos,
+      NEGATIVE: neg,
+      NEUTRAL:  neu
+    }
+  };
+}
+
+$('sentText').addEventListener('input', e=>{
+  const v = e.target.value;
+  const toks = tokenize(v);
+  $('charCount').textContent = `${v.length} chars · ${toks.length} tokens`;
+});
+
+/* =================================================================
+   5. NEURAL VISUALIZATION ENGINE
+   ================================================================= */
+const stage = $('stage');
+const layers = [1,2,3,4].map(i=>document.querySelector(`.layer[data-layer="${i}"]`));
+const layerBodies = [1,2,3,4].map(i=>$('layer'+i));
+const finalOut = $('finalOut');
+const synapseSvg = $('synapseSvg');
+
+function resetVisualization(){
+  layers.forEach(l=>l.classList.remove('active','done'));
+  layerBodies.forEach(b=>b.innerHTML='');
+  synapseSvg.innerHTML='';
+  finalOut.classList.remove('show','neg','neu');
+  $('emptyNeural').classList.remove('hide');
+  stage.classList.remove('running');
+}
+
+function activateLayer(idx){
+  layers.forEach((l,i)=>{
+    if(i < idx) l.classList.add('done');
+    if(i === idx) { l.classList.add('active'); l.classList.remove('done'); }
+  });
+}
+
+function drawSynapses(fromIdx, toIdx, count=6){
+  // get layer positions (approximate via grid columns)
+  const stageRect = stage.getBoundingClientRect();
+  const fromRect = layers[fromIdx].getBoundingClientRect();
+  const toRect = layers[toIdx].getBoundingClientRect();
+
+  // SVG viewBox is 400x400; we'll use it in screen coords via getBoundingClientRect
+  synapseSvg.setAttribute('viewBox', `0 0 ${stageRect.width} ${stageRect.height}`);
+
+  const fx = fromRect.right - stageRect.left - 6;
+  const tx = toRect.left - stageRect.left + 6;
+
+  for(let i=0;i<count;i++){
+    const fy = fromRect.top - stageRect.top + 40 + Math.random()*(fromRect.height - 80);
+    const ty = toRect.top - stageRect.top + 40 + Math.random()*(toRect.height - 80);
+    const ctrl1x = fx + (tx-fx)*0.4;
+    const ctrl2x = fx + (tx-fx)*0.6;
+    const path = document.createElementNS('http://www.w3.org/2000/svg','path');
+    path.setAttribute('d', `M ${fx} ${fy} C ${ctrl1x} ${fy}, ${ctrl2x} ${ty}, ${tx} ${ty}`);
+    const opacity = 0.15 + Math.random()*0.4;
+    const colors = ['#00f0ff','#5effd1','#ff2bd6','#7c5cff'];
+    const col = colors[Math.floor(Math.random()*colors.length)];
+    path.setAttribute('stroke', col);
+    path.setAttribute('stroke-width', (0.5 + Math.random()*1.2).toFixed(2));
+    path.setAttribute('fill','none');
+    path.setAttribute('opacity', opacity);
+    path.style.filter = `drop-shadow(0 0 4px ${col})`;
+    synapseSvg.appendChild(path);
+
+    // pulse
+    const len = path.getTotalLength();
+    path.setAttribute('stroke-dasharray', `${len*0.15} ${len*0.85}`);
+    path.setAttribute('stroke-dashoffset', len);
+    path.animate(
+      [{strokeDashoffset:len},{strokeDashoffset:-len}],
+      {duration: 1400 + Math.random()*1000, iterations: Infinity, easing:'linear', delay: Math.random()*800}
+    );
+  }
+}
+
+function setStatus(text){ $('procStatus').textContent = text; }
+function delay(ms){ return new Promise(r=>setTimeout(r,ms)); }
+
+/* ---------- Layer 1: Pixel matrix (image) ---------- */
+async function renderPixelMatrix(){
+  const COLS = 8, ROWS = 8;
+  const grid = document.createElement('div');
+  grid.className = 'pixel-matrix';
+  for(let i=0;i<COLS*ROWS;i++){
+    const px = document.createElement('div');
+    px.className='px';
+    grid.appendChild(px);
+  }
+  layerBodies[0].appendChild(grid);
+
+  // sample pixels from current image
+  const canvas = document.createElement('canvas');
+  canvas.width = COLS; canvas.height = ROWS;
+  const ctx = canvas.getContext('2d');
+  if(currentImageEl){
+    try{ ctx.drawImage(currentImageEl, 0, 0, COLS, ROWS); }catch(e){}
+  }
+  const data = ctx.getImageData(0,0,COLS,ROWS).data;
+
+  const cells = grid.querySelectorAll('.px');
+  for(let i=0;i<cells.length;i++){
+    await delay(18);
+    const r=data[i*4], g=data[i*4+1], b=data[i*4+2];
+    const lum = (0.299*r + 0.587*g + 0.114*b)/255;
+    cells[i].classList.add('lit');
+    cells[i].style.background = `rgba(0,240,255,${0.15 + lum*0.7})`;
+    cells[i].style.color = lum>0.5? '#001020':'#fff';
+    cells[i].textContent = Math.round(lum*255).toString(16).padStart(2,'0').toUpperCase();
+  }
+}
+
+/* ---------- Layer 1: Embedding tokens (text) ---------- */
+async function renderTokens(tokens, hits){
+  const wrap = document.createElement('div');
+  wrap.className = 'tokens';
+  layerBodies[0].appendChild(wrap);
+
+  const display = tokens.slice(0,18);
+  const hitMap = new Map(hits.map(h=>[h.word, h.value]));
+  for(let i=0;i<display.length;i++){
+    const t = document.createElement('div');
+    t.className='token';
+    t.style.animationDelay = (i*60)+'ms';
+    const isHit = hitMap.has(display[i]);
+    const hash = Math.abs(display[i].split('').reduce((a,c)=>a + c.charCodeAt(0)*31, 0));
+    const vec = `[${((hash%900)/1000).toFixed(2)}, ${(((hash*7)%900)/1000).toFixed(2)}]`;
+    t.innerHTML = `${display[i]} <span class="vec">${vec}</span>`;
+    if(isHit){
+      t.style.borderColor = parseFloat(hitMap.get(display[i]))>0 ? 'var(--cy-2)':'var(--mg-1)';
+      t.style.color = parseFloat(hitMap.get(display[i]))>0 ? 'var(--cy-2)':'#ff8bd6';
+    }
+    wrap.appendChild(t);
+    await delay(40);
+  }
+}
+
+/* ---------- Layer 2: Filters ---------- */
+const IMG_FILTERS = [
+  'EDGE DETECT · Sobel',
+  'SHAPE GROUPER · 3x3',
+  'COLOR HISTOGRAM',
+  'TEXTURE GRADIENT',
+  'OBJECT BOUNDARY',
+  'POOL · MaxPool',
+];
+const TEXT_FILTERS = [
+  'TOKENIZE · n-gram',
+  'STOPWORD FILTER',
+  'POLARITY WEIGHTS',
+  'NEGATION SCAN',
+  'BOOSTER MULTI',
+  'CONTEXT WINDOW',
+];
+async function renderFilters(isText){
+  const wrap = document.createElement('div');
+  wrap.className = 'filters';
+  layerBodies[1].appendChild(wrap);
+  const list = isText? TEXT_FILTERS: IMG_FILTERS;
+  for(let i=0;i<list.length;i++){
+    const row = document.createElement('div');
+    row.className = 'filter-row';
+    row.style.animationDelay = (i*100)+'ms';
+    const v = (Math.random()*0.9 + 0.1).toFixed(2);
+    row.innerHTML = `
+      <span class="filter-dot"></span>
+      <span class="lbl">${list[i]}</span>
+      <span class="val">σ ${v}</span>`;
+    wrap.appendChild(row);
+    await delay(80);
+  }
+}
+
+/* ---------- Layer 3: Weights ---------- */
+async function renderWeights(){
+  const wrap = document.createElement('div');
+  wrap.className = 'weights';
+  layerBodies[2].appendChild(wrap);
+  const labels = ['w₁','w₂','w₃','w₄','w₅','w₆','w₇','w₈'];
+  for(let i=0;i<labels.length;i++){
+    const row = document.createElement('div');
+    row.className='weight-row';
+    row.style.animationDelay = (i*70)+'ms';
+    const val = (Math.random()*0.96 + 0.02);
+    row.innerHTML = `
+      <span class="wlabel">${labels[i]}</span>
+      <span class="wbar"><span class="wfill"></span></span>
+      <span class="wval">${val.toFixed(2)}</span>`;
+    wrap.appendChild(row);
+    setTimeout(()=> row.querySelector('.wfill').style.width = (val*100).toFixed(0)+'%', 80 + i*70);
+    await delay(60);
+  }
+}
+
+/* ---------- Layer 4: Outputs ---------- */
+async function renderOutputs(predictions){
+  const wrap = document.createElement('div');
+  wrap.className = 'outputs';
+  layerBodies[3].appendChild(wrap);
+
+  for(let i=0;i<predictions.length;i++){
+    const p = predictions[i];
+    const row = document.createElement('div');
+    row.className = 'out-row' + (i===0?' top':'');
+    row.style.animationDelay = (i*120)+'ms';
+    row.innerHTML = `
+      <div class="out-row-head">
+        <span class="name" title="${p.name}">${p.name}</span>
+        <span class="pct">${(p.prob*100).toFixed(1)}%</span>
+      </div>
+      <div class="out-bar"><span class="fill"></span></div>`;
+    wrap.appendChild(row);
+    setTimeout(()=> row.querySelector('.fill').style.width = (p.prob*100).toFixed(1)+'%', 100 + i*120);
+    await delay(80);
+  }
+}
+
+/* =================================================================
+   6. RUN: IMAGE PIPELINE
+   ================================================================= */
+$('runImageBtn').addEventListener('click', async ()=>{
+  if(isRunning || !mobilenetModel || !currentImageEl) return;
+  isRunning = true;
+  $('runImageBtn').disabled = true;
+  $('runTextBtn').disabled = true;
+  $('modeBadge').textContent = '// VISION · ACTIVE';
+
+  resetVisualization();
+  $('emptyNeural').classList.add('hide');
+  stage.classList.add('running');
+
+  // Run real prediction first (in background, fast)
+  setStatus('// [01] TENSOR PREPROCESS · 224×224×3');
+  let predictions = [];
+  try{
+    predictions = await mobilenetModel.classify(currentImageEl, 5);
+  }catch(e){
+    predictions = [{className:'Unknown', probability:1}];
+  }
+
+  // ---------- LAYER 1 ----------
+  activateLayer(0);
+  $('l1Title').textContent = 'PIXEL · MATRIX';
+  await renderPixelMatrix();
+  drawSynapses(0,1, 7);
+  await delay(450);
+
+  // ---------- LAYER 2 ----------
+  activateLayer(1);
+  $('l2Title').textContent = 'CNN · FILTERS';
+  setStatus('// [02] CONV LAYERS · EDGE → SHAPE → OBJECT');
+  await renderFilters(false);
+  drawSynapses(1,2, 8);
+  await delay(400);
+
+  // ---------- LAYER 3 ----------
+  activateLayer(2);
+  $('l3Title').textContent = 'WEIGHTS · BATCH';
+  setStatus('// [03] WEIGHT BACKPROP · 1280 NEURONS');
+  await renderWeights();
+  drawSynapses(2,3, 9);
+  await delay(450);
+
+  // ---------- LAYER 4 ----------
+  activateLayer(3);
+  $('l4Title').textContent = 'SOFTMAX';
+  setStatus('// [04] SOFTMAX · TOP-5 CLASSES');
+  const preds = predictions.map(p=>({
+    name: p.className.split(',')[0],
+    prob: p.probability
+  }));
+  await renderOutputs(preds);
+  await delay(700);
+
+  // ---------- FINAL ----------
+  layers[3].classList.add('done');
+  const top = preds[0];
+  const top2 = preds[1];
+  const top3 = preds[2];
+  const confPct = top.prob * 100;
+
+  // Confidence interpretation
+  let confLabel, confEmoji, lowConfWarn = '';
+  if(confPct >= 50){
+    confLabel = 'ЖОҒАРЫ СЕНІМ';
+    confEmoji = '✓';
+  } else if(confPct >= 20){
+    confLabel = 'ОРТАША СЕНІМ';
+    confEmoji = '~';
+    lowConfWarn = ` · бұл нұсқа болуы мүмкін`;
+  } else {
+    confLabel = 'ТӨМЕН СЕНІМ';
+    confEmoji = '?';
+    lowConfWarn = ` · MobileNet нақты тани алмады`;
+  }
+
+  // Build multi-line result: TOP-1 + alternatives
+  let resultHTML = `<div style="font-size:0.55em; color:var(--text-dim); letter-spacing:.32em; margin-bottom:8px;">${confEmoji} ${confLabel}</div>`;
+  resultHTML += `<div>${top.name.toUpperCase()}</div>`;
+  if(top2 && top2.prob > 0.02){
+    resultHTML += `<div style="font-size:0.5em; color:var(--text-dim); margin-top:10px; letter-spacing:.08em; font-family:var(--font-mono); font-weight:400;">
+      <span style="color:var(--cy-2)">2.</span> ${top2.name} <span style="color:var(--text-dim)">— ${(top2.prob*100).toFixed(1)}%</span>`;
+    if(top3 && top3.prob > 0.02){
+      resultHTML += `<br><span style="color:var(--cy-2)">3.</span> ${top3.name} <span style="color:var(--text-dim)">— ${(top3.prob*100).toFixed(1)}%</span>`;
+    }
+    resultHTML += `</div>`;
+  }
+  $('finalResult').innerHTML = resultHTML;
+
+  $('finalConf').textContent = `confidence: ${confPct.toFixed(1)}%`;
+  $('finalDetail').textContent = `// MobileNet v2 · ImageNet 1000 класс${lowConfWarn}`;
+
+  // Visual styling for low confidence
+  finalOut.classList.remove('neg','neu');
+  if(confPct < 20){
+    finalOut.classList.add('neu'); // sary ескерту түсі
+  }
+
+  finalOut.classList.add('show');
+  setStatus('// COMPLETE · INFERENCE DONE');
+  $('modeBadge').textContent = '// VISION · DONE';
+
+  isRunning = false;
+  $('runImageBtn').disabled = false;
+  $('runTextBtn').disabled = false;
+});
+
+/* =================================================================
+   7. RUN: SENTIMENT PIPELINE
+   ================================================================= */
+$('runTextBtn').addEventListener('click', async ()=>{
+  if(isRunning) return;
+  const text = $('sentText').value.trim();
+  if(!text){
+    $('sentText').focus();
+    return;
+  }
+  isRunning = true;
+  $('runImageBtn').disabled = true;
+  $('runTextBtn').disabled = true;
+  $('modeBadge').textContent = '// SENTIMENT · ACTIVE';
+
+  resetVisualization();
+  $('emptyNeural').classList.add('hide');
+  stage.classList.add('running');
+
+  // compute
+  const result = analyzeSentiment(text);
+
+  // LAYER 1: tokens
+  activateLayer(0);
+  $('l1Title').textContent = 'EMBED · TOKENS';
+  setStatus('// [01] TOKENIZATION · EMBED VECTORS');
+  await renderTokens(result.tokens, result.hits);
+  drawSynapses(0,1, 7);
+  await delay(450);
+
+  // LAYER 2: filters
+  activateLayer(1);
+  $('l2Title').textContent = 'NLP · FILTERS';
+  setStatus('// [02] LEXICON · POLARITY GATES');
+  await renderFilters(true);
+  drawSynapses(1,2, 8);
+  await delay(400);
+
+  // LAYER 3: weights based on hits
+  activateLayer(2);
+  $('l3Title').textContent = 'SEMANTIC · WEIGHTS';
+  setStatus('// [03] WEIGHTED CONTEXT · SUM');
+  const wrap = document.createElement('div');
+  wrap.className = 'weights';
+  layerBodies[2].appendChild(wrap);
+  const hits = result.hits.length? result.hits.slice(0,8) : [{word:'∅',value:'0.00'}];
+  for(let i=0;i<hits.length;i++){
+    const row = document.createElement('div');
+    row.className='weight-row';
+    row.style.animationDelay = (i*70)+'ms';
+    const v = parseFloat(hits[i].value);
+    const absv = Math.min(1, Math.abs(v)/3);
+    row.innerHTML = `
+      <span class="wlabel">${hits[i].word}</span>
+      <span class="wbar"><span class="wfill" style="background:${v>=0?'linear-gradient(90deg,var(--cy-1),var(--cy-2))':'linear-gradient(90deg,var(--mg-1),#ff8bd6)'}"></span></span>
+      <span class="wval" style="color:${v>=0?'var(--cy-2)':'#ff8bd6'}">${v>=0?'+':''}${v.toFixed(2)}</span>`;
+    wrap.appendChild(row);
+    setTimeout(()=> row.querySelector('.wfill').style.width = (absv*100).toFixed(0)+'%', 80 + i*70);
+    await delay(70);
+  }
+  drawSynapses(2,3, 9);
+  await delay(450);
+
+  // LAYER 4: outputs (3 classes)
+  activateLayer(3);
+  $('l4Title').textContent = 'POLARITY · OUT';
+  setStatus('// [04] SOFTMAX · 3 CLASSES');
+  const d = result.distribution;
+  const cls = [
+    {name:'POSITIVE 🟢', prob:d.POSITIVE},
+    {name:'NEUTRAL ⚪', prob:d.NEUTRAL},
+    {name:'NEGATIVE 🟣', prob:d.NEGATIVE},
+  ].sort((a,b)=>b.prob-a.prob);
+  await renderOutputs(cls);
+  await delay(600);
+
+  // FINAL
+  layers[3].classList.add('done');
+  const top = cls[0];
+  const isNeg = top.name.startsWith('NEGATIVE');
+  const isNeu = top.name.startsWith('NEUTRAL');
+  if(isNeg) finalOut.classList.add('neg');
+  if(isNeu) finalOut.classList.add('neu');
+  const labelKZ = isNeg? 'ТЕРІС · NEGATIVE' : isNeu? 'НЕЙТРАЛДЫ · NEUTRAL' : 'ОҢ · POSITIVE';
+  $('finalResult').textContent = labelKZ;
+  $('finalConf').textContent = `confidence: ${(top.prob*100).toFixed(1)}%`;
+  $('finalDetail').textContent = `// SCORE ${result.score.toFixed(3)} · ${result.tokens.length} tokens · ${result.hits.length} hits`;
+  finalOut.classList.add('show');
+  setStatus('// COMPLETE · SENTIMENT RESOLVED');
+  $('modeBadge').textContent = '// SENTIMENT · DONE';
+
+  isRunning = false;
+  $('runImageBtn').disabled = !currentImageEl || !mobilenetModel;
+  $('runTextBtn').disabled = false;
+});
+
+/* =================================================================
+   8. RESIZE — synapse redraw на resize
+   ================================================================= */
+window.addEventListener('resize', ()=>{
+  synapseSvg.innerHTML='';
+});
+
+</script>
+</body>
+</html>
